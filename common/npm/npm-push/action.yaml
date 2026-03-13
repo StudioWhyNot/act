@@ -28,14 +28,17 @@ runs:
       node-version: ${{ inputs.nodeVersion }}
   - name: "Publish package"
     run: |
-      # Ensure path starts with ./ so npm recognizes it as a file path
       TGZ_PATH="${{ inputs.tgz }}"
       # Trim whitespace
       TGZ_PATH=$(echo "$TGZ_PATH" | xargs)
 
-      if [[ ! "$TGZ_PATH" =~ ^[./~] ]]; then
-        echo "Path does not start with . / or ~, adding ./ prefix"
-        TGZ_PATH="./$TGZ_PATH"
+      # Resolve to absolute path so npm never misinterprets it as a git shorthand
+      TGZ_PATH="$(realpath "$TGZ_PATH")"
+
+      # Verify the tarball exists
+      if [ ! -f "$TGZ_PATH" ]; then
+        echo "Error: Tarball not found at $TGZ_PATH (working directory: $(pwd))"
+        exit 1
       fi
 
       # Configure npm authentication for the registry (scoped to project)
@@ -44,9 +47,7 @@ runs:
       npm config set --location=project "//${REGISTRY_PATH}:_authToken" "${{ inputs.apiKey }}"
 
       echo "Publishing $TGZ_PATH to ${{ inputs.registry }}"
-      npm publish --location=project "$TGZ_PATH" --access ${{ inputs.access }}
-
-      echo "Package published successfully"
+      npm publish "$TGZ_PATH" --access ${{ inputs.access }}
     shell: bash
   - name: "Clean up npm authentication"
     if: always()
