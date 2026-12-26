@@ -1,0 +1,28 @@
+name: terraform-install
+description: "Install a pinned Terraform or OpenTofu binary for linux amd64, check its SHA256 and add it to PATH."
+inputs:
+  tool:
+    description: "Which tool to install: terraform or opentofu. Default: terraform"
+    required: false
+    default: "terraform"
+  version:
+    description: "Version to install, without the leading v. Example: 1.9.8"
+    required: true
+  sha256:
+    description: "SHA256 of the linux amd64 zip of that version. The install fails when it does not match."
+    required: true
+outputs:
+  binary:
+    description: "Full path of the installed binary (terraform or tofu)."
+    value: ${{ steps.install.outputs.binary }}
+runs:
+  using: "composite"
+  steps:
+  - name: "Install ${{ inputs.tool }} ${{ inputs.version }}"
+    id: install
+    shell: bash
+    env:
+      TOOL: ${{ inputs.tool }}
+      TOOL_VERSION: ${{ inputs.version }}
+      TOOL_SHA256: ${{ inputs.sha256 }}
+    run: bash "$GITHUB_ACTION_PATH/install.sh"
