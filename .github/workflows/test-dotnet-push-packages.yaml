@@ -1,0 +1,109 @@
+# Test the dotnet-push-packages composite action against a local folder feed. Nothing is published to a real registry.
+name: Test dotnet-push-packages
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+env:
+  PACKAGE_IDS: Sample.Alpha Sample.Beta
+
+jobs:
+  test-dotnet-push-packages:
+    name: Test dotnet-push-packages against a local feed
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7.0.1
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v6.1.0
+        with:
+          dotnet-version: "11.0.x"
+
+      - name: Pack the sample packages
+        run: bash .github/scripts/pack-sample-packages.sh
+
+      - name: Push the expected set with symbols
+        uses: ./common/dotnet/dotnet-push-packages
+        env:
+          NUGET_API_KEY: local-feed
+        with:
+          packageDirectory: ${{ runner.temp }}/packages
+          packageIds: ${{ env.PACKAGE_IDS }}
+          source: ${{ runner.temp }}/feed-symbols
+          includeSymbols: "true"
+
+      - name: Push the expected set without symbols
+        uses: ./common/dotnet/dotnet-push-packages
+        env:
+          NUGET_API_KEY: local-feed
+        with:
+          packageDirectory: ${{ runner.temp }}/packages
+          packageIds: ${{ env.PACKAGE_IDS }}
+          source: ${{ runner.temp }}/feed-no-symbols
+          includeSymbols: "false"
+
+      - name: Check the pushed packages
+        run: bash .github/scripts/check-local-feed.sh
+
+      - name: Reject an extra .nupkg
+        id: extra-nupkg
+        continue-on-error: true
+        uses: ./common/dotnet/dotnet-push-packages
+        env:
+          NUGET_API_KEY: local-feed
+        with:
+          packageDirectory: ${{ runner.temp }}/extra-nupkg
+          packageIds: ${{ env.PACKAGE_IDS }}
+          source: ${{ runner.temp }}/feed-rejected
+          includeSymbols: "false"
+
+      - name: Reject a missing .snupkg
+        id: missing-snupkg
+        continue-on-error: true
+        uses: ./common/dotnet/dotnet-push-packages
+        env:
+          NUGET_API_KEY: local-feed
+        with:
+          packageDirectory: ${{ runner.temp }}/missing-snupkg
+          packageIds: ${{ env.PACKAGE_IDS }}
+          source: ${{ runner.temp }}/feed-rejected
+          includeSymbols: "true"
+
+      - name: Reject an extra .snupkg
+        id: extra-snupkg
+        continue-on-error: true
+        uses: ./common/dotnet/dotnet-push-packages
+        env:
+          NUGET_API_KEY: local-feed
+        with:
+          packageDirectory: ${{ runner.temp }}/extra-snupkg
+          packageIds: ${{ env.PACKAGE_IDS }}
+          source: ${{ runner.temp }}/feed-rejected
+          includeSymbols: "true"
+
+      - name: Reject a mismatched .snupkg
+        id: mismatched-snupkg
+        continue-on-error: true
+        uses: ./common/dotnet/dotnet-push-packages
+        env:
+          NUGET_API_KEY: local-feed
+        with:
+          packageDirectory: ${{ runner.temp }}/mismatched-snupkg
+          packageIds: ${{ env.PACKAGE_IDS }}
+          source: ${{ runner.temp }}/feed-rejected
+          includeSymbols: "true"
+
+      - name: Check that the invalid package sets were rejected
+        env:
+          EXTRA_NUPKG: ${{ steps.extra-nupkg.outcome }}
+          MISSING_SNUPKG: ${{ steps.missing-snupkg.outcome }}
+          EXTRA_SNUPKG: ${{ steps.extra-snupkg.outcome }}
+          MISMATCHED_SNUPKG: ${{ steps.mismatched-snupkg.outcome }}
+        run: bash .github/scripts/check-rejected-pushes.sh

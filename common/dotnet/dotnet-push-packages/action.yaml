@@ -1,0 +1,26 @@
+name: dotnet-push-packages
+description: "Push an expected set of NuGet packages from a directory with the runner's dotnet CLI, optionally with their symbol packages. The API key is read from the NUGET_API_KEY environment variable."
+inputs:
+  packageDirectory:
+    description: "Directory that holds the .nupkg files, and the .snupkg files when symbols are included."
+    required: true
+  packageIds:
+    description: "Expected package ids, separated by spaces. The directory must hold exactly one .nupkg for each id and no others."
+    required: true
+  source:
+    description: "NuGet source URL or folder feed to push to."
+    required: true
+  includeSymbols:
+    description: "Whether to push the matching .snupkg symbol packages: true or false. When true, the directory must hold exactly one matching .snupkg for each id."
+    required: true
+runs:
+  using: "composite"
+  steps:
+  - name: "Push the NuGet packages"
+    shell: bash
+    env:
+      PACKAGE_DIRECTORY: ${{ inputs.packageDirectory }}
+      PACKAGE_IDS: ${{ inputs.packageIds }}
+      SOURCE_URL: ${{ inputs.source }}
+      INCLUDE_SYMBOLS: ${{ inputs.includeSymbols }}
+    run: bash "$GITHUB_ACTION_PATH/push.sh"
